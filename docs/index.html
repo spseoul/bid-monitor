@@ -1570,6 +1570,29 @@ const I={bld:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
  dl:'<svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>',
  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>'};
 let D_KEY=null, D_TAB="sum";
+
+/* ── 상세 데이터(첨부·공고문 추출·심사위원)는 detail.json 으로 분리 — 목록이 뜬 뒤 백그라운드로 받아 붙임 ── */
+let DETAIL_STATE="none", DETAIL_P=null;   // none | loading | ok | fail
+function loadDetail(){
+  if(!META_OBJ||!META_OBJ.detail)return Promise.resolve(false);
+  if(DETAIL_P)return DETAIL_P;
+  DETAIL_STATE="loading";
+  DETAIL_P=(async()=>{
+    try{
+      const r=await fetch("detail.json?v="+(META_OBJ.ver||Date.now()),{cache:"no-cache"});
+      if(!r.ok)throw new Error("detail "+r.status);
+      let obj=await r.json();
+      if(obj&&obj.enc){obj=await decryptBlob(obj,ACCESS.dkey);}
+      const det=(obj&&obj.detail)||{};
+      let n=0;for(const row of DATA){const d=det[row.key];if(!d)continue;Object.assign(row,d);row.inf=parseJ(row.info,null);row.fl=parseJ(row.files,[])||[];n++;}
+      DETAIL_STATE="ok";
+      if(D_KEY)openDetail(D_KEY);                          // 상세 창이 열려 있으면 채워 그림
+      renderInsights();                                    // 홈 일정·심사위원 카드 갱신
+      return true;
+    }catch(e){DETAIL_STATE="fail";sysNote("상세 정보(첨부·공고문)를 불러오지 못함: "+(e.message||e));return false;}
+  })();
+  return DETAIL_P;
+}
 function dInfo(n){return (n&&n.inf&&typeof n.inf==="object")?n.inf:{};}
 function dFiles(n){return (n&&Array.isArray(n.fl))?n.fl:[];}
 function openDetail(key,tab){
@@ -1581,7 +1604,8 @@ function openDetail(key,tab){
   const files=[...dFiles(bid),...dFiles(pre).filter(f=>!dFiles(bid).some(g=>g.url===f.url))];
   const jury=info.jury||null, sched=info.schedule||{};
   const diag=(bid&&bid.info_diag)||(pre&&pre.info_diag)||"", tried=(bid&&bid.info_tried)||(pre&&pre.info_tried)||"";
-  const procMsg=diag?`공고문 처리 결과${tried?` (${esc(tried)})`:""}: ${esc(diag)}`:(files.length?"공고문을 아직 읽지 않았습니다. 수집 때마다 최근 공고부터 순서대로 읽습니다 (1시간 안팎).":"첨부가 없어 읽을 공고문이 없습니다.");
+  const detPending=META_OBJ&&META_OBJ.detail&&DETAIL_STATE!=="ok";if(detPending&&DETAIL_STATE!=="loading")loadDetail();
+  const procMsg=detPending?(DETAIL_STATE==="fail"?"첨부·공고문 정보를 불러오지 못했습니다. 새로고침해 주세요.":"첨부·공고문 정보를 불러오는 중…"):diag?`공고문 처리 결과${tried?` (${esc(tried)})`:""}: ${esc(diag)}`:(files.length?"공고문을 아직 읽지 않았습니다. 수집 때마다 최근 공고부터 순서대로 읽습니다 (1시간 안팎).":"첨부가 없어 읽을 공고문이 없습니다.");
   const target=(pre&&pre.starred)?pre:(bid&&bid.starred)?bid:(pre||bid);
   const url=bid?bid.url:preUrl(pre);
   // 머리: 아이콘 액션 · 제목 · 배지
@@ -2603,6 +2627,7 @@ async function loadData(){
   }
   judgeAll();render();syncUI();
   loadLiveDefaults();
+  setTimeout(loadDetail,50);                                 // 목록이 먼저 뜨고, 상세 데이터는 뒤따라 옴
   if(M_LOCKED&&ACCESS){                                      // 부서 키워드·관심 공고는 이 기기 사본으로 먼저 그리고, GitHub 에서 받아오면 바꿔 그림
     const el=$("deptSync");if(el)el.hidden=false;
     loadDeptState().catch(()=>{}).then(()=>loadMeet()).catch(()=>{}).then(()=>{if(el)el.hidden=true;syncSrc();judgeAll();render();syncUI();});
@@ -2643,7 +2668,7 @@ function openCheck(){
   <div class="sub">이 화면은 현재 불러온 데이터를 기준으로 계산합니다 · 지금 ${esc(now.toLocaleString("ko-KR",{hour12:false}).slice(0,-3))}</div>
   <div class="kv">
     <div><b class="${stale?"bad":"ok"}">${esc(fmtAgo(ago))}</b><span>마지막 수집 ${esc(BUILT.replace("T"," ").slice(0,16))}${stale?" · 평소보다 늦음":""}</span></div>
-    <div><b>${DATA.length.toLocaleString()}</b><span>전체 공고 (30일 + 마감 전)</span></div>
+    <div><b>${DATA.length.toLocaleString()}</b><span>전체 공고 (30일 + 마감 전)${META_OBJ&&META_OBJ.size_kb?` · 목록 ${Math.round(META_OBJ.size_kb/1024*10)/10}MB${META_OBJ.detail_kb?` + 상세 ${Math.round(META_OBJ.detail_kb/1024*10)/10}MB`:""}`:""}</span></div>
     <div><b>${esc(dmin)}</b><span>가장 오래된 공고일</span></div>
     <div><b>${esc(dmax)}</b><span>가장 최근 공고일</span></div>
     ${ACCESS?`<div><b class="${DSTATE?"ok":"bad"}">${DSTATE?"연결됨":"실패"}</b><span>부서 공유(키워드·관심 공고)${DSTATE?"":" — "+esc(DSTATE_ERR||"원인 미상")}</span></div>`:""}
