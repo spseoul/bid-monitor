@@ -169,7 +169,16 @@ def encrypt(payload: dict, depts: dict[str, dict], extra: dict | None = None,
     if state_key and priv:
         access["state_key_enc"] = rsa_seal(priv, state_key)   # 다음 빌드가 같은 상태 키를 이어 쓰도록 공개키로 봉인해 둠
     blob = {"enc": "aes-gcm-v1", "z": "deflate", "access": access, "iv": _b64(iv), "ct": _b64(ct)}
+    blob["_dk"] = dk                                           # 같은 빌드의 보조 파일(detail.json)을 같은 데이터 키로 잠그기 위해 — 파일에 쓰기 전 제거됨
     return access, blob
+
+
+def encrypt_more(payload: dict, dk: bytes) -> dict:
+    """encrypt() 가 만든 데이터 키로 보조 파일을 잠금 — 페이지는 data.json 을 푼 키로 그대로 품"""
+    AESGCM = _aes()
+    iv = secrets.token_bytes(12)
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return {"enc": "aes-gcm-v1", "z": "deflate", "iv": _b64(iv), "ct": _b64(AESGCM(dk).encrypt(iv, zlib.compress(raw, 6), None))}
 
 
 def is_encrypted(obj) -> bool:
