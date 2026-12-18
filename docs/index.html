@@ -2707,7 +2707,8 @@ async function checkNewer(manual){
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){checkNewer(false);if(S.q){S.q="";$("q").value="";update();}}});
 setInterval(()=>checkNewer(false),15*60*1000);
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
-  navigator.serviceWorker.register("sw.js").catch(()=>{});
+  navigator.serviceWorker.register("sw.js").then(reg=>{reg.update().catch(()=>{});}).catch(()=>{});
+  let swReloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(swReloaded)return;swReloaded=true;location.reload();});   // 새 버전이 깔리면 한 번 자동 새로고침
 }
 </script>
 </body></html>
