@@ -705,8 +705,10 @@ textarea{width:100%;height:132px;font:inherit;font-size:12.5px;line-height:1.55;
 #chk .btns{display:flex;gap:8px;margin-top:14px}
 #chk .btns button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer}
 #chk .btns button.pri2{background:var(--acc);border-color:var(--acc);color:#fff}
-#newdata{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:65;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:999px;font-size:12.5px;display:none;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-#newdata.on{display:flex}#newdata button{border:0;background:var(--acc);color:#fff;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+#newdata{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:65;background:var(--panel,var(--bg));color:var(--ink);border:1px solid var(--line);padding:9px 10px 9px 14px;border-radius:12px;font-size:12.5px;display:none;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.08)}
+#newdata.on{display:flex}#newdata #newdataTxt::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-right:8px;vertical-align:1px}
+#newdata button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:5px 11px;font-size:12px;cursor:pointer;font-weight:500}#newdata button:hover{border-color:var(--acc);color:var(--acc)}
+#newdata .x{border:0;background:none;color:var(--ink3);padding:0 4px;font-size:15px;line-height:1;cursor:pointer}
 
 /* ── 홈 대시보드 ── */
 #ins.home{grid-template-columns:1.15fr 1fr 1fr}
@@ -901,7 +903,7 @@ table.mopt .want{display:inline-block;width:20px;height:20px;line-height:20px;te
 </main>
 <div id="dim"></div>
 <div id="chk" role="dialog" aria-modal="true"><div class="box" id="chkBox"></div></div>
-<div id="newdata"><span id="newdataTxt">새 수집 결과가 있습니다</span><button onclick="location.reload()">새로고침</button></div>
+<div id="newdata"><span id="newdataTxt">새 수집 결과가 있습니다</span><button onclick="location.reload()">새로고침</button><button class="x" onclick="this.parentElement.classList.remove('on')" aria-label="닫기">×</button></div>
 <div id="lock" class="open boot" aria-hidden="true"><div class="lk"><span class="logo"></span><div id="bootMsg" class="bootmsg"></div></div></div>
 <section id="dv" aria-hidden="true"><div class="hd"><h2>부서별 관심 현황</h2><span class="cnt" id="dvCnt"></span><span class="r"><button class="x" id="dvClose" title="닫기">×</button></span></div><div class="bd" id="dvBody"></div></section>
 <section id="ac" aria-hidden="true">
