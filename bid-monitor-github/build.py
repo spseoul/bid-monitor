@@ -30,10 +30,12 @@ DOCS = ROOT / "docs"
 INDEX = DOCS / "index.html"
 SEEN = DOCS / "seen.json"
 DATAF = DOCS / "data.json"
+DETAILF = DOCS / "detail.json"      # 첨부·공고문 추출 등 상세 창에서만 쓰는 무거운 칸 — 목록 로딩과 분리
+DETAIL_KEYS = ("files", "info", "info_diag", "info_tried")
 STATIC = ROOT / "bidmon" / "static"      # sw.js, manifest, 아이콘 → docs/ 로 복사
 KEEP = ["key", "notice_no", "title", "institution", "demand_institution", "notice_date", "close_date",
         "estimated_price", "budget", "award_method", "notice_kind", "url", "tags", "category", "prespec_no", "service_div",
-        "files", "info", "info_tried"]
+        "files", "info", "info_tried", "info_diag"]
 
 
 from bidmon import secure
@@ -51,6 +53,24 @@ def dept_keys():
 
 
 PREV_ACCESS: dict = {}
+
+
+def _merge_detail(prev: dict) -> None:
+    """detail.json(첨부·공고문 추출 칸)을 이전 행에 되붙임 — 분리 저장된 뒤에도 재수집 때 잃지 않도록"""
+    if not DETAILF.exists():
+        return
+    try:
+        obj = json.loads(DETAILF.read_text(encoding="utf-8"))
+        if secure.is_encrypted(obj):
+            depts, _ = dept_keys()
+            data_obj = json.loads(DATAF.read_text(encoding="utf-8"))
+            obj = secure.decrypt({**obj, "access": data_obj.get("access")}, None, {}, depts) if depts else {}
+        for k, d in (obj.get("detail") or {}).items():
+            if k in prev:
+                for f, v in d.items():
+                    prev[k].setdefault(f, v)
+    except Exception as e:
+        log.warning("detail.json 읽기 실패(첨부·추출 정보는 다시 수집됨): %s", e)
 
 
 def load_previous() -> dict[str, dict]:
@@ -72,7 +92,9 @@ def load_previous() -> dict[str, dict]:
                     obj = secure.decrypt(obj, None, {}, depts)
             rows = obj if isinstance(obj, list) else obj.get("data", [])
             if rows:
-                return {r["key"]: r for r in rows if r.get("key")}
+                prev = {r["key"]: r for r in rows if r.get("key")}
+                _merge_detail(prev)
+                return prev
         except (json.JSONDecodeError, RuntimeError) as e:
             log.error("이전 data.json 읽기 실패: %s", e)
     if not INDEX.exists():
@@ -88,13 +110,13 @@ def load_previous() -> dict[str, dict]:
 
 
 
-INFO_VER = 2          # 공고문 추출 규칙 버전 — 올리면 최근 공고의 info 를 다시 추출
+INFO_VER = 3          # 공고문 추출 규칙 버전 — 올리면 최근 공고의 info 를 다시 추출
 
 
 def enrich_info(prev: dict, cfg: dict, today: str) -> None:
     """관심 키워드에 맞는 최근 공고의 첨부 공고문을 내려받아 상세(요약·세부일정·심사위원·대지·연면적)를 추출 → row["info"]
     매 수집마다 최대 BIDMON_INFO_MAX(기본 25)건만 처리해 시간이 늘지 않게 함. 실패한 공고는 info_tried 에 날짜를 적어 3일 뒤 재시도"""
-    from bidmon.attach import info_from_attachments
+    from bidmon.attach import info_with_diag
     from bidmon.filters import apply_keyword_filter
     from bidmon.models import Notice
     import requests
@@ -128,11 +150,12 @@ def enrich_info(prev: dict, cfg: dict, today: str) -> None:
     for r in todo[:limit]:
         try:
             files = json.loads(r["files"])
-            info = info_from_attachments(sess, files)
+            info, diag = info_with_diag(sess, files)
         except Exception as e:
             log.debug("info 추출 실패 %s: %s", r.get("key"), e)
-            info = {}
+            info, diag = {}, [f"오류({type(e).__name__})"]
         r["info_tried"] = today
+        r["info_diag"] = " · ".join(diag)[:400]
         if info:
             info["v"] = INFO_VER
             if not r.get("close_date") and info.get("deadline"):
@@ -197,7 +220,7 @@ def main():
         d = {k: getattr(n, k, "") for k in KEEP}
         old = prev.get(n.key) or {}
         for k in ("notice_date", "close_date", "estimated_price", "budget", "demand_institution", "prespec_no", "service_div",
-                  "files", "info", "info_tried"):
+                  "files", "info", "info_tried", "info_diag"):
             if not d.get(k) and old.get(k):  # 이번에 비어 있으면 이전 값 유지 (LH 상세 생략 시)
                 d[k] = old[k]
         d["first_seen"] = seen.setdefault(n.key, today)
@@ -267,7 +290,13 @@ def main():
             state_key = _s.token_bytes(32)
             if PREV_ACCESS.get("keys"):
                 log.warning("이전 부서 상태 키를 복원하지 못해 새로 만듭니다 (ACCESS_PRIVATE_KEY 확인) — 부서 관심공고·키워드가 초기화될 수 있음")
+        # 목록용(data.json)과 상세용(detail.json) 분리: 첫 화면은 가벼운 쪽만 내려받고, 상세는 처음 열 때 한 번 받음
+        light = [{k: v for k, v in r.items() if k not in DETAIL_KEYS} for r in data]
+        heavy = {r["key"]: {k: r[k] for k in DETAIL_KEYS if r.get(k)} for r in data if any(r.get(k) for k in DETAIL_KEYS)}
+        payload["data"] = light
         access, blob = secure.encrypt(payload, depts, {"tok": tok}, state_key=state_key, priv=priv)
+        dk = blob.pop("_dk")
+        DETAILF.write_text(json.dumps(secure.encrypt_more({"detail": heavy}, dk), separators=(",", ":")), encoding="utf-8")
         if not tok:
             log.warning("GITHUB_TOKEN 이 없어 부서별 관심 공고·키워드 공유 저장은 꺼집니다 (기기별 저장만 동작)")
         meta = {k: v for k, v in meta.items() if k not in secret_keys}
@@ -275,7 +304,13 @@ def main():
         DATAF.write_text(json.dumps(blob, separators=(",", ":")), encoding="utf-8")
         log.info("부서별 잠금 적용: %s", ", ".join(depts.keys()))
     else:
-        DATAF.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        light = [{k: v for k, v in r.items() if k not in DETAIL_KEYS} for r in data]
+        heavy = {r["key"]: {k: r[k] for k in DETAIL_KEYS if r.get(k)} for r in data if any(r.get(k) for k in DETAIL_KEYS)}
+        DATAF.write_text(json.dumps(light, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        DETAILF.write_text(json.dumps({"detail": heavy}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    meta["detail"] = True
+    meta["size_kb"] = DATAF.stat().st_size // 1024
+    meta["detail_kb"] = DETAILF.stat().st_size // 1024 if DETAILF.exists() else 0
     META.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     if STATIC.exists():
         import shutil
@@ -283,7 +318,7 @@ def main():
             if f.is_file():
                 shutil.copy2(f, DOCS / f.name)
     SEEN.write_text(json.dumps(seen, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    log.info("index.html + data.json 생성: 신규 수집 %d건, 페이지 총 %d건, data %.1f MB", len(notices), len(data), DATAF.stat().st_size / 1e6)
+    log.info("index.html + data.json 생성: 신규 수집 %d건, 페이지 총 %d건, data %.1f MB + detail %.1f MB", len(notices), len(data), DATAF.stat().st_size / 1e6, DETAILF.stat().st_size / 1e6 if DETAILF.exists() else 0)
 
 
 if __name__ == "__main__":
