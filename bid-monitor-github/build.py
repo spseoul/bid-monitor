@@ -295,8 +295,15 @@ def main():
         heavy = {r["key"]: {k: r[k] for k in DETAIL_KEYS if r.get(k)} for r in data if any(r.get(k) for k in DETAIL_KEYS)}
         payload["data"] = light
         access, blob = secure.encrypt(payload, depts, {"tok": tok}, state_key=state_key, priv=priv)
-        dk = blob.pop("_dk")
-        DETAILF.write_text(json.dumps(secure.encrypt_more({"detail": heavy}, dk), separators=(",", ":")), encoding="utf-8")
+        dk = blob.pop("_dk", None)
+        if dk and hasattr(secure, "encrypt_more"):
+            DETAILF.write_text(json.dumps(secure.encrypt_more({"detail": heavy}, dk), separators=(",", ":")), encoding="utf-8")
+        else:                                            # secure.py 가 옛 버전이면 분리하지 않고 예전처럼 한 파일로
+            log.warning("bidmon/secure.py 가 옛 버전이라 상세 분리를 건너뜀 — secure.py 도 함께 올려 주세요")
+            payload["data"] = data
+            access, blob = secure.encrypt(payload, depts, {"tok": tok}, state_key=state_key, priv=priv)
+            blob.pop("_dk", None)
+            if DETAILF.exists(): DETAILF.unlink()
         if not tok:
             log.warning("GITHUB_TOKEN 이 없어 부서별 관심 공고·키워드 공유 저장은 꺼집니다 (기기별 저장만 동작)")
         meta = {k: v for k, v in meta.items() if k not in secret_keys}
@@ -308,7 +315,7 @@ def main():
         heavy = {r["key"]: {k: r[k] for k in DETAIL_KEYS if r.get(k)} for r in data if any(r.get(k) for k in DETAIL_KEYS)}
         DATAF.write_text(json.dumps(light, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         DETAILF.write_text(json.dumps({"detail": heavy}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    meta["detail"] = True
+    meta["detail"] = DETAILF.exists()
     meta["size_kb"] = DATAF.stat().st_size // 1024
     meta["detail_kb"] = DETAILF.stat().st_size // 1024 if DETAILF.exists() else 0
     META.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
