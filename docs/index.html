@@ -837,6 +837,9 @@ table.mopt .want{display:inline-block;width:20px;height:20px;line-height:20px;te
 .mpick .pk{border:1px solid var(--line);background:var(--fld);color:var(--ink2);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
 .mpick .pk::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:5px;opacity:.5}
 .mpick .pk.on{color:var(--ink);border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}.mpick .pk.on::before{opacity:1}
+
+@media (max-width:640px){.actabs{scrollbar-width:none;padding:8px 8px}.actabs::-webkit-scrollbar{display:none}.actabs button{flex:none;white-space:nowrap;padding:6px 8px;font-size:12.5px}.actabs .full{display:none}}
+.actabs .short{display:none}@media (max-width:640px){.actabs .short{display:inline}}
 </style>
 </head>
 <body>
@@ -909,7 +912,7 @@ table.mopt .want{display:inline-block;width:20px;height:20px;line-height:20px;te
 <section id="ac" aria-hidden="true">
   <div class="hd"><h2>관리자</h2><span class="cnt" id="acWho"></span><span class="r"><button class="x" id="acClose" title="닫기">×</button></span></div>
   <div class="acwrap"><nav class="actabs" id="acTabs">
-    <button data-t="home" class="on">개요</button><button data-t="depts">부서 관리</button><button data-t="watch">부서별 현황</button><button data-t="meet">수주회의</button><button data-t="kw">회사 기본 키워드</button><button data-t="sys">설정</button>
+    <button data-t="home" class="on">개요</button><button data-t="depts">부서 관리</button><button data-t="watch"><span class="full">부서별 현황</span><span class="short">현황</span></button><button data-t="meet">수주회의</button><button data-t="kw"><span class="full">회사 기본 키워드</span><span class="short">기본 키워드</span></button><button data-t="sys">설정</button>
   </nav><div class="bd acbody" id="acBody"></div></div>
 </section>
 <section id="dm" aria-hidden="true"><div class="hd"><h2>부서 관리</h2><span class="cnt" id="dmCnt"></span><span class="r"><button class="x" id="dmClose" title="닫기">×</button></span></div><div class="bd" id="dmBody"></div></section>
